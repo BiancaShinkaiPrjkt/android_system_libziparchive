@@ -87,6 +87,7 @@ class ZipWriter {
     uint16_t last_mod_date;
     uint16_t padding_length;
     off64_t local_file_header_offset;
+    uint16_t gpb_flags;
   };
 
   static const char* ErrorCodeString(int32_t error_code);

@@ -15,6 +15,7 @@
  */
 
 #include "ziparchive/zip_writer.h"
+#include "zip_archive_common.h"
 #include "ziparchive/zip_archive.h"
 
 #include <android-base/test_utils.h>
@@ -509,4 +510,40 @@ static ::testing::AssertionResult AssertFileEntryContentsEq(const std::string& e
                                          << "' does not match expected '" << expected << "'";
   }
   return ::testing::AssertionSuccess();
+}
+
+TEST_F(zipwriter, CheckCompressionLevelGpbFlags) {
+  ZipWriter writer(file_);
+
+  // Start an entry with level 9 (Maximum compression)
+  ASSERT_EQ(0, writer.StartEntry("file9.txt", ZipWriter::kCompress));
+  ASSERT_EQ(0, writer.WriteBytes("he", 2));
+  ASSERT_EQ(0, writer.FinishEntry());
+
+  // Start an entry with level 6 (Normal compression)
+  ASSERT_EQ(0,
+            writer.StartEntry("file6.txt", ZipWriter::kCompress | ZipWriter::kDefaultCompression));
+  ASSERT_EQ(0, writer.WriteBytes("llo", 3));
+  ASSERT_EQ(0, writer.FinishEntry());
+
+  ASSERT_EQ(0, writer.Finish());
+
+  ASSERT_GE(0, lseek(fd_, 0, SEEK_SET));
+
+  ZipArchiveHandle handle;
+  ASSERT_EQ(0, OpenArchiveFd(fd_, "temp", &handle, false));
+
+  ZipEntry data9;
+  ASSERT_EQ(0, FindEntry(handle, "file9.txt", &data9));
+  EXPECT_EQ(kCompressDeflated, data9.method);
+  // Level 9 uses maximum compression
+  EXPECT_EQ(kGPBCompressionMaximum, data9.gpbf & (3 << 1));
+
+  ZipEntry data6;
+  ASSERT_EQ(0, FindEntry(handle, "file6.txt", &data6));
+  EXPECT_EQ(kCompressDeflated, data6.method);
+  // Level 6 uses normal compression
+  EXPECT_EQ(kGPBCompressionNormal, data6.gpbf & (3 << 1));
+
+  CloseArchive(handle);
 }

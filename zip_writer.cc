@@ -184,13 +184,14 @@ static void CopyFromFileEntry(const ZipWriter::FileEntry& src, bool use_data_des
   if (use_data_descriptor) {
     // Set this flag to denote that a DataDescriptor struct will appear after the data,
     // containing the crc and size fields.
-    dst->gpb_flags |= kGPBDDFlagMask;
+    dst->gpb_flags = src.gpb_flags | kGPBDDFlagMask;
 
     // The size and crc fields must be 0.
     dst->compressed_size = 0u;
     dst->uncompressed_size = 0u;
     dst->crc32 = 0u;
   } else {
+    dst->gpb_flags = src.gpb_flags;
     dst->compressed_size = src.compressed_size;
     dst->uncompressed_size = src.uncompressed_size;
     dst->crc32 = src.crc32;
@@ -242,6 +243,8 @@ int32_t ZipWriter::StartAlignedEntryWithTime(std::string_view path, size_t flags
     file_entry.compression_method = kCompressDeflated;
 
     int compression_level = (flags & ZipWriter::kDefaultCompression) ? 6 : 9;
+    file_entry.gpb_flags =
+        (compression_level == 9) ? kGPBCompressionMaximum : kGPBCompressionNormal;
     int32_t result = PrepareDeflate(compression_level);
     if (result != kNoError) {
       return result;
@@ -522,6 +525,7 @@ int32_t ZipWriter::Finish() {
   for (FileEntry& file : files_) {
     CentralDirectoryRecord cdr = {};
     cdr.record_signature = CentralDirectoryRecord::kSignature;
+    cdr.gpb_flags = file.gpb_flags;
     if (ShouldUseDataDescriptor()) {
       cdr.gpb_flags |= kGPBDDFlagMask;
     }
