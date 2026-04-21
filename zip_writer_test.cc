@@ -547,3 +547,79 @@ TEST_F(zipwriter, CheckCompressionLevelGpbFlags) {
 
   CloseArchive(handle);
 }
+
+TEST_F(zipwriter, WriteRawEntry) {
+  // Create a zip file with two entries, one small and one large.
+  TemporaryFile source_zip_file;
+  FILE* source_file = fdopen(source_zip_file.fd, "w+");
+  ASSERT_NE(source_file, nullptr);
+  ZipWriter writer(source_file);
+
+  const char* small_text = "small data";
+  ASSERT_EQ(0, writer.StartEntry("small.txt", ZipWriter::kCompress));
+  ASSERT_EQ(0, writer.WriteBytes(small_text, strlen(small_text)));
+  ASSERT_EQ(0, writer.FinishEntry());
+
+  std::string large_text(1024 * 1024, 'a');
+  ASSERT_EQ(0, writer.StartEntry("large.txt", ZipWriter::kCompress));
+  ASSERT_EQ(0, writer.WriteBytes(large_text.data(), large_text.size()));
+  ASSERT_EQ(0, writer.FinishEntry());
+  ASSERT_EQ(0, writer.Finish());
+  fflush(source_file);
+
+  // Open the source zip file for reading.
+  ZipArchiveHandle archive;
+  ASSERT_EQ(0, OpenArchiveFd(source_zip_file.fd, "source", &archive, false));
+
+  // Write raw entries to a new zip file.
+  ZipWriter raw_writer(file_);
+
+  void* cookie;
+  ASSERT_EQ(0, StartIteration(archive, &cookie));
+  ZipEntry64 entry;
+  std::string name;
+  while (Next(cookie, &entry, &name) == 0) {
+    ASSERT_EQ(0, raw_writer.StartRawEntryWithTime(name, 0, entry.method, entry.gpbf,
+                                                  static_cast<uint32_t>(entry.uncompressed_length),
+                                                  static_cast<uint32_t>(entry.compressed_length),
+                                                  entry.crc32, 0));
+
+    std::vector<uint8_t> compressed_data(static_cast<size_t>(entry.compressed_length));
+    ASSERT_EQ(0, fseeko(source_file, entry.offset, SEEK_SET));
+    ASSERT_EQ(compressed_data.size(),
+              fread(compressed_data.data(), 1, compressed_data.size(), source_file));
+
+    ASSERT_EQ(0, raw_writer.WriteBytes(compressed_data.data(), compressed_data.size()));
+    ASSERT_EQ(0, raw_writer.FinishEntry());
+  }
+  EndIteration(cookie);
+  CloseArchive(archive);
+  ASSERT_EQ(0, raw_writer.Finish());
+  fflush(file_);
+
+  // Validate the resulting zip file.
+  ZipArchiveHandle raw_archive;
+  ASSERT_EQ(0, OpenArchiveFd(fd_, "raw_dest", &raw_archive, false));
+
+  ZipArchiveHandle original_archive;
+  ASSERT_EQ(0, OpenArchiveFd(source_zip_file.fd, "source", &original_archive, false));
+
+  ZipEntry64 small_entry;
+  ASSERT_EQ(0, FindEntry(raw_archive, "small.txt", &small_entry));
+  ASSERT_EQ(strlen(small_text), small_entry.uncompressed_length);
+  ZipEntry64 original_small_entry;
+  ASSERT_EQ(0, FindEntry(original_archive, "small.txt", &original_small_entry));
+  ASSERT_EQ(original_small_entry.gpbf, small_entry.gpbf);
+
+  ZipEntry64 large_entry;
+  ASSERT_EQ(0, FindEntry(raw_archive, "large.txt", &large_entry));
+  ASSERT_EQ(large_text.size(), large_entry.uncompressed_length);
+  ZipEntry64 original_large_entry;
+  ASSERT_EQ(0, FindEntry(original_archive, "large.txt", &original_large_entry));
+  ASSERT_EQ(original_large_entry.gpbf, large_entry.gpbf);
+
+  CloseArchive(original_archive);
+  CloseArchive(raw_archive);
+  fclose(source_file);
+  source_zip_file.release();
+}
