@@ -252,9 +252,20 @@ int32_t ZipWriter::StartAlignedEntryWithTime(std::string_view path, size_t flags
   if (flags & ZipWriter::kCompress) {
     file_entry.compression_method = kCompressDeflated;
 
-    int compression_level = (flags & ZipWriter::kDefaultCompression) ? 6 : 9;
-    file_entry.gpb_flags =
-        (compression_level == 9) ? kGPBCompressionMaximum : kGPBCompressionNormal;
+    int compression_level = 9;
+    if (flags & ZipWriter::kMinimumCompression) {
+      compression_level = 1;
+    } else if (flags & ZipWriter::kDefaultCompression) {
+      compression_level = 6;
+    }
+
+    if (compression_level == 9) {
+      file_entry.gpb_flags = kGPBCompressionMaximum;
+    } else if (compression_level == 1) {
+      file_entry.gpb_flags = kGPBCompressionMinimum;
+    } else {
+      file_entry.gpb_flags = kGPBCompressionNormal;
+    }
     result = PrepareDeflate(compression_level);
     if (result != kNoError) {
       return result;

@@ -72,6 +72,11 @@ class ZipWriter {
      * be used.
      */
     kDefaultCompression = 0x04,
+
+    /**
+     * Flag to use gzip's lowest (and fastest) level of compression (1).
+     */
+    kMinimumCompression = 0x08,
   };
 
   /**

@@ -280,6 +280,7 @@ static const uint32_t kGPBDDFlagMask = 0x0008;
 // General Purpose Bit Flags for compression method 8 (deflate)
 static constexpr uint16_t kGPBCompressionNormal = 0x0000;
 static constexpr uint16_t kGPBCompressionMaximum = 0x0002;
+static constexpr uint16_t kGPBCompressionMinimum = 0x0006;
 
 // The maximum size of a central directory or a file
 // comment in bytes.
