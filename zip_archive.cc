@@ -37,6 +37,7 @@
 #include <sys/mman.h>
 #endif
 
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -1460,7 +1461,7 @@ static int32_t inflateImpl(const zip_archive::Reader& reader,
   });
 
   const bool compute_crc = (crc_out != nullptr);
-  uLong crc = 0;
+  uLong crc = crc32(0L, Z_NULL, 0);
   uint64_t remaining_bytes = compressed_length;
   uint64_t total_output = 0;
   do {
@@ -1566,7 +1567,7 @@ static int32_t CopyEntryToWriter(MappedZipFile& mapped_zip, const ZipEntry64* en
 
   const uint64_t length = entry->uncompressed_length;
   uint64_t count = 0;
-  uLong crc = 0;
+  uLong crc = crc32(0L, Z_NULL, 0);
   while (count < length) {
     uint64_t remaining = length - count;
     off64_t offset = entry->offset + count;
@@ -1607,7 +1608,7 @@ static int32_t extractToWriter(ZipArchiveHandle handle, const ZipEntry64* entry,
 
   // this should default to kUnknownCompressionMethod.
   int32_t return_value = -1;
-  uint64_t crc = 0;
+  uint64_t crc = crc32(0L, Z_NULL, 0);
   if (method == kCompressStored) {
     return_value =
         CopyEntryToWriter(handle->mapped_zip, entry, writer, kCrcChecksEnabled ? &crc : nullptr);
@@ -1795,8 +1796,13 @@ const uint8_t* MappedZipFile::ReadAtOffset(uint8_t* buf, size_t len, off64_t off
 
   if (data_length_ != -1) {
     off64_t read_end;
-    if (len > std::numeric_limits<off64_t>::max() ||
-        __builtin_add_overflow(off, static_cast<off64_t>(len), &read_end)) {
+#if defined(__LP64__)
+    const bool overflow = len > std::numeric_limits<off64_t>::max();
+#else
+    // len is size_t and the max<size_t> is always smaller than max of off64_t for 32 bit.
+    const bool overflow = false;
+#endif
+    if (overflow || __builtin_add_overflow(off, static_cast<off64_t>(len), &read_end)) {
       ALOGE("Zip: invalid read length %" PRId64 " overflows, offset %" PRId64,
             static_cast<off64_t>(len), off);
       return nullptr;
