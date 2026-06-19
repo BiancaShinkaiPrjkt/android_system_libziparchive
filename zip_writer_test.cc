@@ -526,6 +526,12 @@ TEST_F(zipwriter, CheckCompressionLevelGpbFlags) {
   ASSERT_EQ(0, writer.WriteBytes("llo", 3));
   ASSERT_EQ(0, writer.FinishEntry());
 
+  // Start an entry with level 1 (Minimum compression)
+  ASSERT_EQ(0,
+            writer.StartEntry("file1.txt", ZipWriter::kCompress | ZipWriter::kMinimumCompression));
+  ASSERT_EQ(0, writer.WriteBytes("world", 5));
+  ASSERT_EQ(0, writer.FinishEntry());
+
   ASSERT_EQ(0, writer.Finish());
 
   ASSERT_GE(0, lseek(fd_, 0, SEEK_SET));
@@ -544,6 +550,12 @@ TEST_F(zipwriter, CheckCompressionLevelGpbFlags) {
   EXPECT_EQ(kCompressDeflated, data6.method);
   // Level 6 uses normal compression
   EXPECT_EQ(kGPBCompressionNormal, data6.gpbf & (3 << 1));
+
+  ZipEntry data1;
+  ASSERT_EQ(0, FindEntry(handle, "file1.txt", &data1));
+  EXPECT_EQ(kCompressDeflated, data1.method);
+  // Level 6 uses normal compression
+  EXPECT_EQ(kGPBCompressionMinimum, data1.gpbf & (3 << 1));
 
   CloseArchive(handle);
 }
